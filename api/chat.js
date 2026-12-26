@@ -47,7 +47,7 @@ export default async function handler(req, res) {
         Authorization: `Bearer ${apiKey}`
       },
       body: JSON.stringify({
-        model: 'llama-3.1-8b-instant',
+        model: process.env.GROQ_MODEL || 'openai/gpt-oss-20b',
         messages: [{ role: 'system', content: SYSTEM_PROMPT }, ...history],
         temperature: 0.4,
         max_tokens: 280
