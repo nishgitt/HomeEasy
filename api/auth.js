@@ -5,6 +5,10 @@ import path from 'path'
 const DATA_DIR = path.join(process.cwd(), 'data')
 const USERS_FILE = path.join(DATA_DIR, 'users.json')
 
+function isReadOnlyFs() {
+  return Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME)
+}
+
 function ensureStore() {
   if (!fs.existsSync(DATA_DIR)) {
     fs.mkdirSync(DATA_DIR, { recursive: true })
@@ -47,6 +51,9 @@ function publicUser(user) {
 }
 
 export default async function handler(req, res) {
+  if (isReadOnlyFs()) {
+    return res.status(503).json({ ok: false, fallback: true, error: 'Local file storage unavailable on serverless.' })
+  }
   if (req.method === 'GET') {
     const users = readUsers().map(publicUser)
     return res.status(200).json({ ok: true, users })
