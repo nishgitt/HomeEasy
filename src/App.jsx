@@ -45,12 +45,12 @@ const load=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(`homeez_$
 const currency=value=>`₹${Number(value||0).toLocaleString('en-IN')}`
 const slug=value=>String(value||'').toLowerCase().replace(/[^a-z0-9]+/g,'-')
 export default function App(){
- const [path,setPath]=useState(()=>location.pathname+location.search),[services,setServices]=useState(()=>fixPhotos(load('services',defaults))),[bookings,setBookings]=useState(()=>load('bookings',[])),[users,setUsers]=useState(()=>load('users',[])),[messages,setMessages]=useState(()=>load('messages',[])),[reviews,setReviews]=useState(()=>load('reviews',[])),[session,setSession]=useState(()=>load('session',null)),[membership,setMembership]=useState(()=>load('membership',null)),[estimate,setEstimate]=useState(null),[pendingAuth,setPendingAuth]=useState(null),[legal,setLegal]=useState(''),[toast,setToast]=useState(''),[mobile,setMobile]=useState(false)
+ const [path,setPath]=useState(()=>location.pathname+location.search),[services,setServices]=useState(()=>fixPhotos(load('services',defaults))),[bookings,setBookings]=useState(()=>load('bookings',[])),[users,setUsers]=useState(()=>load('users',[])),[messages,setMessages]=useState(()=>load('messages',[])),[reviews,setReviews]=useState(()=>load('reviews',[])),[tips,setTips]=useState(()=>load('tips',[])),[session,setSession]=useState(()=>load('session',null)),[membership,setMembership]=useState(()=>load('membership',null)),[estimate,setEstimate]=useState(null),[pendingAuth,setPendingAuth]=useState(null),[legal,setLegal]=useState(''),[toast,setToast]=useState(''),[mobile,setMobile]=useState(false)
  const route=(path.split('?')[0].replace(/\/+$/,'')||'/')
  const go=to=>{history.pushState({},'',to);setPath(to);setMobile(false);scrollTo({top:0,behavior:'smooth'})}
  useEffect(()=>{const back=()=>setPath(location.pathname+location.search);addEventListener('popstate',back);return()=>removeEventListener('popstate',back)},[])
  useEffect(()=>{fetch('/api/auth').then(r=>r.ok?r.json():null).then(data=>{if(data?.ok&&Array.isArray(data.users)&&data.users.length){setUsers(prev=>{const map=new Map(prev.map(u=>[u.email.toLowerCase(),u]));data.users.forEach(u=>map.set(u.email.toLowerCase(),{...map.get(u.email.toLowerCase()),...u}));return Array.from(map.values())})}}).catch(()=>{})},[])
- useEffect(()=>{localStorage.setItem('homeez_services',JSON.stringify(services.map(({icon,...rest})=>rest)))},[services]);useEffect(()=>{localStorage.setItem('homeez_bookings',JSON.stringify(bookings))},[bookings]);useEffect(()=>{localStorage.setItem('homeez_users',JSON.stringify(users))},[users]);useEffect(()=>{localStorage.setItem('homeez_messages',JSON.stringify(messages))},[messages]);useEffect(()=>{localStorage.setItem('homeez_reviews',JSON.stringify(reviews))},[reviews]);useEffect(()=>{session?localStorage.setItem('homeez_session',JSON.stringify(session)):localStorage.removeItem('homeez_session')},[session]);useEffect(()=>{membership?localStorage.setItem('homeez_membership',JSON.stringify(membership)):localStorage.removeItem('homeez_membership')},[membership])
+ useEffect(()=>{localStorage.setItem('homeez_services',JSON.stringify(services.map(({icon,...rest})=>rest)))},[services]);useEffect(()=>{localStorage.setItem('homeez_bookings',JSON.stringify(bookings))},[bookings]);useEffect(()=>{localStorage.setItem('homeez_users',JSON.stringify(users))},[users]);useEffect(()=>{localStorage.setItem('homeez_messages',JSON.stringify(messages))},[messages]);useEffect(()=>{localStorage.setItem('homeez_reviews',JSON.stringify(reviews))},[reviews]);useEffect(()=>{localStorage.setItem('homeez_tips',JSON.stringify(tips))},[tips]);useEffect(()=>{session?localStorage.setItem('homeez_session',JSON.stringify(session)):localStorage.removeItem('homeez_session')},[session]);useEffect(()=>{membership?localStorage.setItem('homeez_membership',JSON.stringify(membership)):localStorage.removeItem('homeez_membership')},[membership])
  const flash=text=>{setToast(text);setTimeout(()=>setToast(''),3000)}
  const signOut=()=>{setSession(null);flash('You are signed out.');go('/')}
  const finishSignIn=person=>{setPendingAuth(null);setSession(person);flash(`Welcome back, ${person.name}.`);go(person.role==='Admin'?'/admin':person.role==='Provider'?'/provider':'/dashboard')}
@@ -81,6 +81,7 @@ export default function App(){
  const cancelMembership=()=>{setMembership(null);flash('Membership cancelled.')}
  const updateBooking=(id,status)=>{setBookings(list=>list.map(item=>item.id===id?{...item,status,...(session?.role==='Provider'&&status==='Accepted'?{providerId:session.id,providerName:session.name,providerEmail:session.email}:{})}:item));flash(`Booking ${status.toLowerCase()}.`)}
  const addReview=data=>{setReviews(list=>[{...data,id:`rev-${Date.now()}`,customerName:session?.name||'Customer',createdAt:new Date().toISOString()},...list]);setBookings(list=>list.map(item=>item.id===data.bookingId?{...item,reviewed:true}:item));flash('Thanks for sharing your review.')}
+ const sendTip=data=>{setTips(list=>[{...data,id:`tip-${Date.now()}`,from:session?.name||'Guest',createdAt:new Date().toISOString()},...list]);flash(`You tipped ${data.staffName.split(' ')[0]} ${currency(data.amount)}! 100% goes to your pro.`)}
  const saveService=data=>{setServices(list=>data.id?list.map(item=>item.id===data.id?{...item,...data}:item):[...list,{...data,id:`service-${Date.now()}`,rating:0,reviews:0,available:true}]);flash('Service listing saved.')}
  const toggleService=id=>{setServices(list=>list.map(item=>item.id===id?{...item,available:!item.available}:item));flash('Service availability updated.')}
  const removeService=id=>{setServices(list=>list.filter(item=>item.id!==id));flash('Service listing removed.')}
@@ -90,7 +91,7 @@ export default function App(){
  const sendMessage=data=>{setMessages(list=>[{...data,id:Date.now(),status:'Open'},...list]);flash('Your message has been sent.')}
  const item=services.find(service=>slug(service.name)===route.split('/')[2]),detail=route.startsWith('/services/')&&item,book=route.startsWith('/book/')&&item
  return <div className="app"><Header session={session} path={route} go={go} signOut={signOut} mobile={mobile} setMobile={setMobile}/>{toast&&<div className="toast"><CheckCircle2 size={17}/>{toast}</div>}<main>
- {route==='/'&&<HomePage services={services} go={go} membership={membership} bookPackage={bookPackage} joinMembership={joinMembership} cancelMembership={cancelMembership}/>}{route==='/services'&&<Listing services={services} go={go} searchQuery={new URLSearchParams(path.split('?')[1]||'').get('q')||''} onBookEstimate={bookEstimate}/>}{route==='/staff'&&<StaffPage go={go}/>}{route==='/packages'&&<PackagesPage membership={membership} bookPackage={bookPackage} joinMembership={joinMembership} cancelMembership={cancelMembership} go={go}/>}{detail&&<Detail item={item} services={services} reviews={reviews} go={go}/>}{book&&<Book item={item} session={session} estimate={estimate} go={go} submit={createBooking}/>}
+ {route==='/'&&<HomePage services={services} go={go} membership={membership} bookPackage={bookPackage} joinMembership={joinMembership} cancelMembership={cancelMembership}/>}{route==='/services'&&<Listing services={services} go={go} searchQuery={new URLSearchParams(path.split('?')[1]||'').get('q')||''} onBookEstimate={bookEstimate}/>}{route==='/staff'&&<StaffPage go={go} tips={tips} sendTip={sendTip}/>}{route==='/packages'&&<PackagesPage membership={membership} bookPackage={bookPackage} joinMembership={joinMembership} cancelMembership={cancelMembership} go={go}/>}{detail&&<Detail item={item} services={services} reviews={reviews} go={go}/>}{book&&<Book item={item} session={session} estimate={estimate} go={go} submit={createBooking}/>}
  {(route==='/login'||route==='/register')&&<Auth mode={route==='/register'?'register':'login'} go={go} submit={register} pendingAuth={pendingAuth} verifyOtp={verifyOtp} resendOtp={resendOtp} cancelOtp={()=>setPendingAuth(null)}/>}{route==='/dashboard'&&<Customer session={session} bookings={bookings} update={updateBooking} go={go} membership={membership} cancelMembership={cancelMembership} addReview={addReview}/>}{route==='/provider'&&<Provider session={session} bookings={bookings} update={updateBooking} go={go} setSession={setSession}/>}{route==='/admin'&&<Admin session={session} go={go} services={services} bookings={bookings} users={users} messages={messages} saveService={saveService} toggleService={toggleService} removeService={removeService} updateBooking={updateBooking} updateUser={updateUser} removeUser={removeUser} updateMessage={updateMessage}/>}
  {route==='/profile'&&<Profile session={session} setSession={setSession} setUsers={setUsers} notify={flash} go={go} signOut={signOut}/>}{route==='/contact'&&<Contact session={session} submit={sendMessage}/>}{route==='/about'&&<About go={go}/>}
  {route!=='/'&&!['/services','/staff','/packages','/login','/register','/dashboard','/provider','/admin','/profile','/contact','/about'].includes(route)&&!detail&&!book&&<Empty title="This page wandered off." text="Let’s get you back to the good stuff." action="Back to Home EZ" click={()=>go('/')}/>} {(route.startsWith('/services/')||route.startsWith('/book/'))&&!item&&<Empty title="Service not found" text="Try browsing our current services." action="Browse services" click={()=>go('/services')}/>}
@@ -207,10 +208,12 @@ function PackagesSection({membership,bookPackage,joinMembership,cancelMembership
 function PackagesPage({membership,bookPackage,joinMembership,cancelMembership,go}){
  return <div className="wrap"><button className="back" onClick={()=>go('/')}>← Back home</button><PackagesSection membership={membership} bookPackage={bookPackage} joinMembership={joinMembership} cancelMembership={cancelMembership} go={go}/></div>
 }
-function StaffPage({go}){
+function StaffPage({go,tips,sendTip}){
  const [filter,setFilter]=useState('All staff')
  const [active,setActive]=useState(null)
+ const [tipTarget,setTipTarget]=useState(null)
  const visible=staffMembers.filter(member=>filter==='All staff'||member.service===filter)
+ const totalTipped=id=>(tips||[]).filter(t=>t.staffId===id).reduce((sum,t)=>sum+Number(t.amount||0),0)
  return <div className="wrap staff-page">
   <button type="button" className="back" onClick={()=>go('/')}>← Back home</button>
   <div className="eyebrow">BACKGROUND-CHECKED PROFESSIONALS</div>
@@ -221,7 +224,7 @@ function StaffPage({go}){
    {groups.map(([name])=><button type="button" key={name} className={filter===name?'selected':''} onClick={()=>setFilter(name)}>{name}</button>)}
   </div>
   <div className="staff-grid">
-   {visible.map(member=><article className="staff-card" key={member.id}>
+   {visible.map(member=>{const tipped=totalTipped(member.id);return <article className="staff-card" key={member.id}>
     <div className="staff-card-top">
      <span className="staff-avatar">{member.initials}</span>
      <div>
@@ -235,17 +238,19 @@ function StaffPage({go}){
      <span><CheckCircle2 size={13}/>{member.jobs} jobs</span>
      <span><Clock3 size={13}/>{member.experience}</span>
     </div>
-    <div className="staff-area"><MapPin size={13}/>{member.area}</div>
+    <div className="staff-area"><MapPin size={13}/><span>{member.area}</span>{tipped>0&&<span className="staff-tipped"><Heart size={11} fill="currentColor"/>Tipped {currency(tipped)}</span>}</div>
     <div className="staff-actions">
      <button type="button" className="btn btn-outline small" onClick={()=>setActive(member)}>View profile</button>
+     <button type="button" className="btn btn-tip small" onClick={()=>setTipTarget(member)}><Heart size={13}/>Tip</button>
      <button type="button" className="btn btn-dark small" onClick={()=>go(`/book/${slug(member.service)}`)}>Book {member.name.split(' ')[0]} <ArrowRight size={13}/></button>
     </div>
-   </article>)}
+   </article>})}
   </div>
-  {active&&<StaffModal member={active} close={()=>setActive(null)} book={()=>{const svc=active.service;setActive(null);go(`/book/${slug(svc)}`)}}/>}
+  {active&&<StaffModal member={active} tipped={totalTipped(active.id)} close={()=>setActive(null)} openTip={()=>{const m=active;setActive(null);setTipTarget(m)}} book={()=>{const svc=active.service;setActive(null);go(`/book/${slug(svc)}`)}}/>}
+  {tipTarget&&<TipModal member={tipTarget} close={()=>setTipTarget(null)} submit={data=>{sendTip(data);setTipTarget(null)}}/>}
  </div>
 }
-function StaffModal({member,close,book}){
+function StaffModal({member,tipped,close,openTip,book}){
  return <div className="modal" onClick={close}>
   <div className="form-modal staff-modal" onClick={event=>event.stopPropagation()}>
    <button type="button" className="close" aria-label="Close profile" onClick={close}><X size={18}/></button>
@@ -269,8 +274,46 @@ function StaffModal({member,close,book}){
     <div><ShieldCheck size={14}/><span><strong>Languages:</strong> {member.languages.join(', ')}</span></div>
    </div>
    <div className="staff-skills">{member.skills.map(skill=><span key={skill}>{skill}</span>)}</div>
-   <button type="button" className="btn btn-red full" onClick={book}>Book with {member.name.split(' ')[0]} <ArrowRight size={15}/></button>
+   <div className="staff-modal-actions">
+    <button type="button" className="btn btn-tip" onClick={openTip}><Heart size={15}/>{tipped>0?`Tip again (${currency(tipped)} sent)`:'Leave a tip'}</button>
+    <button type="button" className="btn btn-red" onClick={book}>Book with {member.name.split(' ')[0]} <ArrowRight size={15}/></button>
+   </div>
   </div>
+ </div>
+}
+function TipModal({member,close,submit}){
+ const presets=[50,100,200,500]
+ const [amount,setAmount]=useState(100)
+ const [custom,setCustom]=useState('')
+ const [note,setNote]=useState('')
+ const [error,setError]=useState('')
+ const finalAmount=custom!==''?Number(custom):amount
+ const handleSubmit=event=>{
+  event.preventDefault()
+  if(!finalAmount||finalAmount<10)return setError('Please enter a tip of at least ₹10.')
+  setError('')
+  submit({staffId:member.id,staffName:member.name,service:member.service,amount:Math.round(finalAmount),note:note.trim()})
+ }
+ return <div className="modal" onClick={close}>
+  <form className="form-modal tip-modal" onClick={event=>event.stopPropagation()} onSubmit={handleSubmit}>
+   <button type="button" className="close" aria-label="Close tip modal" onClick={close}><X size={18}/></button>
+   <div className="staff-modal-head">
+    <span className="staff-avatar lg">{member.initials}</span>
+    <div>
+     <div className="eyebrow">APPRECIATE GREAT WORK</div>
+     <h2>Tip {member.name.split(' ')[0]}</h2>
+     <span className="staff-role">100% goes directly to {member.name}</span>
+    </div>
+   </div>
+   <div className="tip-presets" role="group" aria-label="Preset tip amounts">
+    {presets.map(val=><button key={val} type="button" className={custom===''&&amount===val?'selected':''} aria-pressed={custom===''&&amount===val} onClick={()=>{setAmount(val);setCustom('')}}>{currency(val)}</button>)}
+   </div>
+   <label className="field"><span>Custom amount (₹) <small>Optional</small></span><input type="number" min="10" step="10" placeholder="Enter another amount" value={custom} onChange={event=>setCustom(event.target.value)}/></label>
+   <label className="field"><span>Add a thank-you note <small>Optional</small></span><textarea rows="2" placeholder={`Say thanks to ${member.name.split(' ')[0]}...`} value={note} onChange={event=>setNote(event.target.value)}/></label>
+   {error&&<p className="error">{error}</p>}
+   <button type="submit" className="btn btn-red full"><Heart size={15}/>Send {currency(finalAmount>0?Math.round(finalAmount):0)} tip <ArrowRight size={15}/></button>
+   <small className="fine">Demo tip saved in this browser. Payment gateway integration can be connected for live payouts.</small>
+  </form>
  </div>
 }
 function Customer({session,bookings,update,go,membership,cancelMembership,addReview}){const[reviewFor,setReviewFor]=useState(null);if(!session)return <LoginPrompt go={go}/>;const mine=bookings.filter(item=>item.customerId===session.id||item.customerEmail===session.email);return <div className="wrap dashboard"><div className="dashboard-head"><div><div className="eyebrow">YOUR HOME, ALL IN ONE PLACE</div><h1>Good to see you, <em>{session.name.split(' ')[0]}.</em></h1><p>Here’s what’s happening with your home services.</p></div><div className="head-actions"><button className="btn btn-outline" onClick={()=>go('/profile')}>Edit profile</button><button className="btn btn-red" onClick={()=>go('/services')}>Book a service <Plus size={15}/></button></div></div>{membership&&<div className="member-banner"><Crown size={18}/><div><b>{membership.name} active</b><small>{membership.perks[0]} · {currency(membership.price)} {membership.period}</small></div><button className="text-link" onClick={()=>go('/packages')}>Manage plan</button><button className="btn btn-outline small" onClick={cancelMembership}>Cancel</button></div>}<div className="stats"><Stat Icon={ClipboardList} value={mine.length} text="Total bookings"/><Stat Icon={Clock3} value={mine.filter(item=>['Pending','Accepted','In progress'].includes(item.status)).length} text="In progress"/><Stat Icon={CheckCircle2} value={mine.filter(item=>item.status==='Completed').length} text="Completed"/></div><div className="dashboard-section-head"><div><h2>Your bookings</h2><p>Track and manage your service visits.</p></div><button className="text-link" onClick={()=>go('/services')}>Find another service <ArrowRight size={15}/></button></div>{mine.length?<div className="booking-list">{mine.map(item=><BookingRow key={item.id} item={item} update={update} onReview={setReviewFor}/>)}</div>:<Empty title="No bookings yet" text="When you book a service, you’ll find it here." action="Explore services" click={()=>go('/services')}/>}{reviewFor&&<ReviewModal booking={reviewFor} close={()=>setReviewFor(null)} submit={data=>{addReview(data);setReviewFor(null)}}/>}</div>}
