@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react'
 import chatHandler from './api/chat.js'
 import sendOtpHandler from './api/send-otp.js'
 import verifyOtpHandler from './api/verify-otp.js'
+import authHandler from './api/auth.js'
 
 function mountJsonRoute(server, path, handler) {
   server.middlewares.use(path, (req, res) => {
@@ -45,6 +46,7 @@ function localApi(env) {
       mountJsonRoute(server, '/api/chat', chatHandler)
       mountJsonRoute(server, '/api/send-otp', sendOtpHandler)
       mountJsonRoute(server, '/api/verify-otp', verifyOtpHandler)
+      mountJsonRoute(server, '/api/auth', authHandler)
     }
   }
 }

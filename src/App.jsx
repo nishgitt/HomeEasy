@@ -39,12 +39,29 @@ export default function App(){
  const route=(path.split('?')[0].replace(/\/+$/,'')||'/')
  const go=to=>{history.pushState({},'',to);setPath(to);setMobile(false);scrollTo({top:0,behavior:'smooth'})}
  useEffect(()=>{const back=()=>setPath(location.pathname+location.search);addEventListener('popstate',back);return()=>removeEventListener('popstate',back)},[])
+ useEffect(()=>{fetch('/api/auth').then(r=>r.ok?r.json():null).then(data=>{if(data?.ok&&Array.isArray(data.users)&&data.users.length){setUsers(prev=>{const map=new Map(prev.map(u=>[u.email.toLowerCase(),u]));data.users.forEach(u=>map.set(u.email.toLowerCase(),{...map.get(u.email.toLowerCase()),...u}));return Array.from(map.values())})}}).catch(()=>{})},[])
  useEffect(()=>{localStorage.setItem('homeez_services',JSON.stringify(services.map(({icon,...rest})=>rest)))},[services]);useEffect(()=>{localStorage.setItem('homeez_bookings',JSON.stringify(bookings))},[bookings]);useEffect(()=>{localStorage.setItem('homeez_users',JSON.stringify(users))},[users]);useEffect(()=>{localStorage.setItem('homeez_messages',JSON.stringify(messages))},[messages]);useEffect(()=>{localStorage.setItem('homeez_reviews',JSON.stringify(reviews))},[reviews]);useEffect(()=>{session?localStorage.setItem('homeez_session',JSON.stringify(session)):localStorage.removeItem('homeez_session')},[session]);useEffect(()=>{membership?localStorage.setItem('homeez_membership',JSON.stringify(membership)):localStorage.removeItem('homeez_membership')},[membership])
  const flash=text=>{setToast(text);setTimeout(()=>setToast(''),3000)}
  const signOut=()=>{setSession(null);flash('You are signed out.');go('/')}
  const finishSignIn=person=>{setPendingAuth(null);setSession(person);flash(`Welcome back, ${person.name}.`);go(person.role==='Admin'?'/admin':person.role==='Provider'?'/provider':'/dashboard')}
  const sendOtpFor=async person=>{const res=await fetch('/api/send-otp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:person.email,name:person.name})});const data=await res.json();if(!res.ok||!data.ok)throw new Error(data.error||'Could not send OTP.');setPendingAuth({person,token:data.token,sent:Boolean(data.sent),previewCode:data.previewCode||'',notice:data.notice||''});flash(data.sent?`OTP sent to ${person.email}.`:'Verification code ready.');return data}
- const register=async(data,mode)=>{const found=users.find(person=>person.email.toLowerCase()===data.email.toLowerCase());if(mode==='register'&&found)return flash('This email already has an account.');if(mode==='login'&&!found)return flash('Account not found. Please register first.');if(mode==='login'&&found.password&&found.password!==data.password)return flash('Incorrect password. Please try again.');const person=mode==='register'?{id:`user-${Date.now()}`,approved:data.role!=='Provider',...data}:found;if(mode==='register'){setUsers(list=>[...list,person]);setSession(person);flash('Account created.');return go(person.role==='Admin'?'/admin':person.role==='Provider'?'/provider':'/dashboard')}try{await sendOtpFor(person)}catch(err){flash(err.message||'Could not send verification code.')}}
+ const register=async(data,mode)=>{
+  let person=null
+  try{
+   const res=await fetch('/api/auth',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:mode,...data})})
+   const result=await res.json()
+   if(!res.ok||!result.ok)return flash(result.error||'Could not sign in.')
+   person=result.user
+  }catch{
+   const found=users.find(u=>u.email.toLowerCase()===data.email.toLowerCase())
+   if(mode==='register'&&found)return flash('This email already has an account.')
+   if(mode==='login'&&!found)return flash('Account not found. Please register first.')
+   if(mode==='login'&&found.password&&found.password!==data.password)return flash('Incorrect password. Please try again.')
+   person=mode==='register'?{id:`user-${Date.now()}`,approved:data.role!=='Provider',...data}:found
+  }
+  if(mode==='register'){setUsers(list=>[...list.filter(u=>u.email.toLowerCase()!==person.email.toLowerCase()),person]);setSession(person);flash('Account created.');return go(person.role==='Admin'?'/admin':person.role==='Provider'?'/provider':'/dashboard')}
+  try{await sendOtpFor(person)}catch(err){flash(err.message||'Could not send verification code.')}
+ }
  const verifyOtp=async code=>{if(!pendingAuth)return{verified:false,error:'No pending sign-in.'};const res=await fetch('/api/verify-otp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:pendingAuth.person.email,code,token:pendingAuth.token})});const data=await res.json();if(data.verified){finishSignIn(pendingAuth.person)}return data}
  const resendOtp=async()=>{if(!pendingAuth)return;try{await sendOtpFor(pendingAuth.person)}catch(err){flash(err.message||'Could not resend OTP.')}}
  const createBooking=data=>{const service=services.find(item=>item.id===data.serviceId);const activeEstimate=estimate&&estimate.serviceName===service.name?estimate:null;setBookings(list=>[{...data,id:`HE-${Date.now().toString().slice(-7)}`,customerId:session?.id||'guest',customerName:session?.name||data.name,customerEmail:session?.email||data.email,providerName:'A nearby professional will be matched',serviceName:service.name,appointmentDate:data.date,timeSlot:data.time,amount:activeEstimate?activeEstimate.low:service.price,estimateRange:activeEstimate?activeEstimate.range:null,homeSize:activeEstimate?activeEstimate.homeSize:null,addons:activeEstimate?activeEstimate.addons:[],urgent:activeEstimate?activeEstimate.urgent:false,status:'Pending',createdAt:new Date().toISOString()},...list]);setEstimate(null);flash('Your service request is booked.');go('/dashboard')}
