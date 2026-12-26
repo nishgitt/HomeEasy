@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { ArrowRight, BadgeCheck, CalendarDays, Check, CheckCircle2, Clock3, Crown, Heart, Home, MapPin, Menu, Package, Paintbrush, Search, ShieldCheck, Star, UserRound, Wrench, X, Zap, Wind, Bug, Hammer, WashingMachine, Sparkles, ClipboardList, LogOut, Plus, Pencil, Trash2, Phone, LayoutDashboard } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { ArrowRight, BadgeCheck, CalendarDays, Check, CheckCircle2, Clock3, Crown, Heart, Home, MapPin, Menu, MessageCircle, Package, Paintbrush, Search, Send, ShieldCheck, Star, UserRound, Wrench, X, Zap, Wind, Bug, Hammer, WashingMachine, Sparkles, ClipboardList, LogOut, Plus, Pencil, Trash2, Phone, LayoutDashboard } from 'lucide-react'
 const groups=[['Plumbing',Wrench,499,'Leaks, fittings and everyday plumbing repairs'],['Electrical Services',Zap,399,'Safe fixes for circuits and switches'],['Home Cleaning',Sparkles,899,'A fresh start, room by room'],['AC Repair',Wind,599,'Cooling care from the experts'],['Carpentry',Hammer,449,'Repairs, installs and custom work'],['Painting',Paintbrush,699,'Give your walls a new look'],['Appliance Repair',WashingMachine,499,'Get your home essentials working'],['Pest Control',Bug,799,'Thoughtful treatments for your home']]
 const servicePackages=[
  {id:'pkg-essentials',name:'Home Essentials Pack',price:1299,oldPrice:1599,save:'Save ₹300',tag:'Best value',description:'Keep your everyday repairs covered in one visit.',items:['Plumbing inspection & leak check','Electrical safety & socket check','Minor tap or switch tightening','Priority scheduling slot']},
@@ -63,7 +63,7 @@ export default function App(){
  {(route==='/login'||route==='/register')&&<Auth mode={route==='/register'?'register':'login'} go={go} submit={register}/>}{route==='/dashboard'&&<Customer session={session} bookings={bookings} update={updateBooking} go={go} membership={membership} cancelMembership={cancelMembership} addReview={addReview}/>}{route==='/provider'&&<Provider session={session} bookings={bookings} update={updateBooking} go={go} setSession={setSession}/>}{route==='/admin'&&<Admin session={session} go={go} services={services} bookings={bookings} users={users} messages={messages} saveService={saveService} toggleService={toggleService} removeService={removeService} updateBooking={updateBooking} updateUser={updateUser} removeUser={removeUser} updateMessage={updateMessage}/>}
  {route==='/profile'&&<Profile session={session} setSession={setSession} setUsers={setUsers} notify={flash} go={go} signOut={signOut}/>}{route==='/contact'&&<Contact session={session} submit={sendMessage}/>}{route==='/about'&&<About go={go}/>}
  {route!=='/'&&!['/services','/packages','/login','/register','/dashboard','/provider','/admin','/profile','/contact','/about'].includes(route)&&!detail&&!book&&<Empty title="This page wandered off." text="Let’s get you back to the good stuff." action="Back to Home EZ" click={()=>go('/')}/>} {(route.startsWith('/services/')||route.startsWith('/book/'))&&!item&&<Empty title="Service not found" text="Try browsing our current services." action="Browse services" click={()=>go('/services')}/>}
- </main><Footer go={go} openLegal={setLegal}/>{legal&&<LegalModal kind={legal} close={()=>setLegal('')}/>}</div>
+ </main><Footer go={go} openLegal={setLegal}/>{legal&&<LegalModal kind={legal} close={()=>setLegal('')}/>}<ChatWidget/></div>
 }
 
 function Header({session,path,go,signOut,mobile,setMobile}){const account=session?.role==='Provider'?'/provider':session?.role==='Admin'?'/admin':'/dashboard';return <header className="header"><div className="header-inner"><button type="button" className="logo" onClick={()=>go('/')}><span><Home size={18}/></span>home<strong>ez</strong><small>HOME SERVICES MADE EASY</small></button><nav className={mobile?'nav open':'nav'}><button type="button" className={path==='/'?'active':''} onClick={()=>go('/')}>Home</button><button type="button" className={path.startsWith('/services')?'active':''} onClick={()=>go('/services')}>Services</button><button type="button" className={path==='/packages'?'active':''} onClick={()=>go('/packages')}>Packages</button><button type="button" className={path==='/about'?'active':''} onClick={()=>go('/about')}>How it works</button><button type="button" className={path==='/contact'?'active':''} onClick={()=>go('/contact')}>Contact</button></nav><div className="header-right"><a className="phone" href="tel:18001234567"><Phone size={14}/>1800-123-4567</a>{session?<><button type="button" className="account" onClick={()=>go(account)}><UserRound size={17}/>{session.name.split(' ')[0]}</button><button type="button" className="logout" aria-label="Sign out" onClick={signOut}><LogOut size={16}/></button></>:<><button type="button" className="login-link" onClick={()=>go('/login')}>Sign in</button><button type="button" className="btn btn-dark header-book" onClick={()=>go('/services')}>Book a service <ArrowRight size={15}/></button></>}<button type="button" className="menu" onClick={()=>setMobile(!mobile)} aria-label="Toggle menu">{mobile?<X/>:<Menu/>}</button></div></div></header>}
@@ -191,4 +191,53 @@ function Feature({Icon,title,text}){return <div className="feature"><span><Icon 
 function Stat({Icon,value,text}){return <div className="stat"><span><Icon size={18}/></span><b>{value}<small>{text}</small></b></div>}
 function Empty({title,text,action,click}){return <div className="empty"><ClipboardList size={27}/><h2>{title}</h2><p>{text}</p>{action&&<button className="btn btn-dark" onClick={click}>{action}</button>}</div>}
 function LoginPrompt({go}){return <Empty title="Sign in to continue" text="Your account keeps bookings and profile details together." action="Sign in" click={()=>go('/login')}/>}
+const quickPrompts=['AC repair price','Deep home cleaning','Contact support']
+function ChatWidget(){
+ const [open,setOpen]=useState(false)
+ const [messages,setMessages]=useState([{role:'assistant',content:'Hi! Need help picking a service, checking prices, or getting a quick estimate?'}])
+ const [input,setInput]=useState('')
+ const [loading,setLoading]=useState(false)
+ const endRef=useRef(null)
+ useEffect(()=>{if(open)endRef.current?.scrollIntoView({behavior:'smooth'})},[messages,loading,open])
+ const sendText=async text=>{
+  const trimmed=text.trim()
+  if(!trimmed||loading)return
+  const next=[...messages,{role:'user',content:trimmed}]
+  setMessages(next)
+  setInput('')
+  setLoading(true)
+  try{
+   const res=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:next})})
+   const data=await res.json()
+   setMessages(prev=>[...prev,{role:'assistant',content:data?.reply||'Sorry, I could not respond right now. Please try again or call 1800-123-4567.'}])
+  }catch{
+   setMessages(prev=>[...prev,{role:'assistant',content:'Sorry, I am having trouble connecting right now. Please try again or call 1800-123-4567 (8 AM to 8 PM).'}])
+  }finally{
+   setLoading(false)
+  }
+ }
+ const showChips=messages.length===1&&!loading
+ return <div className="chat-widget">
+  {open&&<section className="chat-panel" aria-label="Home EZ Assistant">
+   <header className="chat-header">
+    <div>
+     <strong>Home EZ Assistant</strong>
+     <span><i/>Online • Replies instantly</span>
+    </div>
+    <button type="button" className="chat-close" aria-label="Close chat" onClick={()=>setOpen(false)}><X size={17}/></button>
+   </header>
+   <div className="chat-messages">
+    {messages.map((msg,idx)=><div key={idx} className={`chat-bubble ${msg.role}`}>{msg.content}</div>)}
+    {loading&&<div className="chat-bubble assistant thinking">Thinking...</div>}
+    <div ref={endRef}/>
+   </div>
+   {showChips&&<div className="chat-chips">{quickPrompts.map(prompt=><button key={prompt} type="button" onClick={()=>sendText(prompt)}>{prompt}</button>)}</div>}
+   <form className="chat-input-bar" onSubmit={event=>{event.preventDefault();sendText(input)}}>
+    <input value={input} onChange={event=>setInput(event.target.value)} placeholder="Ask about plumbing, AC, cleaning..." aria-label="Ask Home EZ Assistant"/>
+    <button type="submit" className="chat-send" aria-label="Send message" disabled={!input.trim()||loading}><Send size={15}/></button>
+   </form>
+  </section>}
+  <button type="button" className="chat-fab" aria-label={open?'Close Home EZ Assistant':'Open Home EZ Assistant'} aria-expanded={open} onClick={()=>setOpen(prev=>!prev)}>{open?<X size={22}/>:<MessageCircle size={22}/>}</button>
+ </div>
+}
 
