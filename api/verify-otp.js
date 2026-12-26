@@ -11,11 +11,13 @@ export default async function handler(req, res) {
 
   try {
     const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {})
-    const email = String(body.email || '').trim().toLowerCase()
+    const channel = body.channel === 'phone' ? 'phone' : 'email'
+    const rawTarget = String(body.target || body.email || body.phone || '').trim()
+    const target = channel === 'email' ? rawTarget.toLowerCase() : rawTarget.replace(/\s+/g, '')
     const code = String(body.code || '').trim()
     const token = String(body.token || '')
 
-    if (!email || !code || !token.includes('.')) {
+    if (!target || !/^\d{6}$/.test(code) || !token.includes('.')) {
       return res.status(400).json({ verified: false, error: 'Enter the 6-digit verification code.' })
     }
 
@@ -29,10 +31,11 @@ export default async function handler(req, res) {
 
     const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'))
     if (Date.now() > Number(data.exp)) {
-      return res.status(400).json({ verified: false, error: 'This code has expired. Please resend a new one.' })
+      return res.status(400).json({ verified: false, error: 'This code has expired. Please request a new one.' })
     }
 
-    if (data.email !== email || data.codeHash !== hashCode(code)) {
+    const storedTarget = data.target || data.email
+    if (storedTarget !== target || data.codeHash !== hashCode(code)) {
       return res.status(400).json({ verified: false, error: 'Incorrect verification code. Please try again.' })
     }
 

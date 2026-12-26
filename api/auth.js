@@ -119,6 +119,20 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true, user: publicUser(found) })
     }
 
+    if (action === 'reset-password') {
+      if (password.length < 6) {
+        return res.status(400).json({ ok: false, error: 'Use a password with at least 6 characters.' })
+      }
+      const idx = users.findIndex(u => u.email.toLowerCase() === email)
+      if (idx === -1) {
+        return res.status(404).json({ ok: false, error: 'Account not found for this email.' })
+      }
+      const { salt, hash } = hashPassword(password)
+      users[idx] = { ...users[idx], salt, passwordHash: hash }
+      writeUsers(users)
+      return res.status(200).json({ ok: true, user: publicUser(users[idx]) })
+    }
+
     return res.status(400).json({ ok: false, error: 'Invalid auth action.' })
   } catch {
     return res.status(500).json({ ok: false, error: 'Could not process account request.' })
